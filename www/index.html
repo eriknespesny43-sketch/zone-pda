@@ -174,7 +174,10 @@
 
     /* MAP TAB */
     #map { width: 100%; height: 100%; background: #090c0d; }
-    .leaflet-tile-pane { filter: brightness(0.95) contrast(1.1) saturate(0.75); }
+    /* Tactical Dark Filter for Keyless OpenStreetMap Tiles */
+    .leaflet-tile-pane {
+      filter: invert(100%) hue-rotate(180deg) brightness(0.92) contrast(1.06) saturate(0.55);
+    }
     .leaflet-control-attribution { display: none; }
 
     /* Map HUD Overlays */
@@ -259,6 +262,30 @@
     .weather-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
     .w-stat { background: #0c1012; border: 1px solid #1e2629; padding: 8px; }
     .w-stat .val { font-size: 14px; font-weight: 700; color: var(--text); margin-top: 2px; }
+
+    /* Upcoming Forecast + Stalker Quote Sub-panel */
+    .forecast-strip {
+      margin-top: 8px;
+      background: #0c1012;
+      border: 1px solid #1e2629;
+      padding: 8px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+    }
+    .quote-strip {
+      margin-top: 8px;
+      padding: 9px 10px;
+      background: #090d0e;
+      border-left: 3px solid var(--accent);
+      font-size: 11px;
+      font-style: italic;
+      color: #ffb84d;
+      line-height: 1.4;
+      cursor: pointer;
+    }
 
     /* Big Custom Sound Upload Box */
     .sound-dropzone {
@@ -420,6 +447,16 @@
               <div class="val" id="w-press">-- hPa</div>
             </div>
           </div>
+
+          <!-- UPCOMING WEATHER (+2H) & 1-OF-10 ZONE QUOTE -->
+          <div class="forecast-strip">
+            <span class="hud-label" style="margin:0;">UPCOMING (+2H)</span>
+            <span id="w-upcoming" style="color:var(--accent); font-weight:700;">WAITING FOR GPS...</span>
+          </div>
+          <div class="quote-strip" id="stalker-quote" title="Tap for another Zone quote">
+            "A good stalker watches the sky before he watches his back."
+          </div>
+
           <div style="display:flex; gap:8px; margin-top:10px;">
             <button class="mini-btn primary" style="flex:1; padding:8px;" id="btn-refresh-weather">↻ POLL TELEMETRY</button>
             <button class="mini-btn" style="flex:1; padding:8px; border-color:var(--red); color:var(--red);" id="btn-test-emission">⚠ TEST EMISSION</button>
@@ -512,6 +549,31 @@
 <audio id="notif-custom-audio" preload="auto"></audio>
 
 <script>
+/* =========================================================
+   0. 10 STALKER QUOTES UNDER FORECAST
+   ========================================================= */
+const STALKER_QUOTES = [
+  "\"A good stalker watches the sky before he watches his back.\"",
+  "\"Keep your bolts handy and your Geiger counter louder than your thoughts.\"",
+  "\"The Zone doesn't care about your plans—only whether you brought enough medkits.\"",
+  "\"When the crows start screaming and the static spikes, find concrete fast.\"",
+  "\"Fog in the Zone hides two things: anomalies and people who want your boots.\"",
+  "\"Sun's out, anomalies shimmer clear—don't get sloppy just because you can see.\"",
+  "\"Cold air freezes your trigger finger long before it freezes the mutants.\"",
+  "\"Rain washes the dust off your visor, not the radiation out of your coat.\"",
+  "\"Heat haze over the asphalt looks just like a Burner—check twice before stepping.\"",
+  "\"Every emission rewrites the map. Trust your PDA, not yesterday's memory.\""
+];
+
+function rotateStalkerQuote() {
+  const el = document.getElementById('stalker-quote');
+  if (el) {
+    el.textContent = STALKER_QUOTES[Math.floor(Math.random() * STALKER_QUOTES.length)];
+  }
+}
+document.getElementById('stalker-quote')?.addEventListener('click', rotateStalkerQuote);
+rotateStalkerQuote();
+
 /* =========================================================
    1. PDA CHIRP & CUSTOM .WAV / .MP3 SOUND ENGINE
    ========================================================= */
@@ -607,14 +669,19 @@ async function sendNativePdaAlert(title, body) {
 }
 
 /* =========================================================
-   3. ZONE WEATHER MESSAGE DATABASE (ALL WMO CONDITIONS)
+   3. ZONE WEATHER MESSAGE DATABASE (ALL CONDITIONS)
    ========================================================= */
 const ZONE_MESSAGES = {
-  clear: [
-    { sender: "SPARK // RECON", text: "Skies are clear over the sector. Anomaly distortion is easy to spot at range—good window to move gear." },
+  sunny: [
+    { sender: "SPARK // RECON", text: "Skies are clear and sunny over the sector. Anomaly distortion is easy to spot at range—good window to move gear." },
     { sender: "STALKER NET", text: "Zero cloud cover and steady barometrics. Keep your visor shaded and watch the ridgelines." },
     { sender: "FREEDOM // BARKER", text: "Rare blue sky over the Zone today. Even the mutants seem lazy—take advantage while it lasts." },
     { sender: "SIRCAA // TELEMETRY", text: "Atmospheric ionization nominal under clear skies. Optical visibility exceeding 10 kilometers." }
+  ],
+  scorching: [
+    { sender: "SIRCAA // THERMAL", text: "Scorching heat wave hitting the sector (30°C+). Suit cooling strained—carry extra water and avoid Burner fields." },
+    { sender: "STALKER NET", text: "Asphalt's boiling and heat haze hides thermal anomalies. Pace your sprint or heatstroke will drop you." },
+    { sender: "SIDOROVICH", text: "Blistering heat out there, stalker. Don't pass out hauling scrap in full armor." }
   ],
   cloudy: [
     { sender: "FREEDOM // SCOUT", text: "Heavy cloud deck rolling in from the perimeter. Good cover if you're traveling light." },
@@ -628,23 +695,17 @@ const ZONE_MESSAGES = {
     { sender: "STALKER NET", text: "Zero visibility in the hollows. Electro anomalies are camouflaged in this mist—watch your step." },
     { sender: "SIDOROVICH", text: "Can't see two paces ahead in this soup. Don't get lost out there, I'm not sending a search party." }
   ],
-  drizzle: [
-    { sender: "SIDOROVICH", text: "Light chemical drizzle coming down. Don't come crying to me when your suit seals rot out." },
-    { sender: "DUTY // WATCH", text: "Corrosive mist logged across the sector. Check filter integrity before crossing open ground." },
-    { sender: "SIRCAA // TELEMETRY", text: "Trace acidic precipitation detected. Prolonged exposure degrades unsealed gear." },
-    { sender: "STALKER NET", text: "Fine rain slicking the asphalt. Watch your footing around metallic debris." }
-  ],
   rain: [
-    { sender: "STALKER NET", text: "Heavy rain drowning out footsteps and detector clicks. Bloodsuckers love hunting in downpours—stay sharp." },
-    { sender: "SIRCAA // SENSOR", text: "High-volume rainfall washing particulate runoff into gullies. Avoid flooded low ground." },
-    { sender: "FREEDOM // BARKER", text: "Sky's opening up hard. Find a dry overhang and check your mag seals before moving on." },
-    { sender: "DUTY // COMMAND", text: "Squads report reduced acoustic awareness due to heavy rain. Keep your head on a swivel." }
+    { sender: "STALKER NET", text: "Rain drowning out footsteps and detector clicks. Bloodsuckers love hunting in downpours—stay sharp." },
+    { sender: "SIRCAA // SENSOR", text: "Rainfall washing particulate runoff into gullies. Check suit seals and avoid flooded low ground." },
+    { sender: "FREEDOM // BARKER", text: "Sky's opening up. Find a dry overhang and check your mag seals before moving on." },
+    { sender: "DUTY // COMMAND", text: "Squads report reduced acoustic awareness due to rain. Keep your head on a swivel." }
   ],
-  snow: [
-    { sender: "DUTY // PATROL", text: "Snowfall blanketing the perimeter. Thermal anomalies are flaring hot against the frost—easy to spot, deadly to touch." },
-    { sender: "STALKER NET", text: "Sub-zero front sweeping the Zone. Keep dry or hypothermia will drop you faster than a sniper." },
-    { sender: "SIRCAA // TELEMETRY", text: "Freezing precipitation active. Battery drain on scanners elevated by 18%." },
-    { sender: "SIDOROVICH", text: "Snow's piling up fast. If you're hauling heavy loot, dump the junk before you freeze in a drift." }
+  freezing: [
+    { sender: "DUTY // PATROL", text: "Freezing sub-zero front sweeping the perimeter. Thermal anomalies flare hot against the frost—easy to spot, deadly to touch." },
+    { sender: "STALKER NET", text: "Sub-zero temperatures locked in. Keep dry or hypothermia will drop you faster than a sniper." },
+    { sender: "SIRCAA // TELEMETRY", text: "Freezing conditions active (≤0°C). Battery drain on scanners elevated by 18%." },
+    { sender: "SIDOROVICH", text: "Freezing cold out there. If you're hauling heavy loot, dump the junk before you freeze solid." }
   ],
   wind: [
     { sender: "FREEDOM // SCOUT", text: "Gale-force gusts tearing through the trees. Whirligig anomalies are almost invisible in this wind—throw bolts!" },
@@ -687,7 +748,7 @@ const state = {
    5. HIGH-CONTRAST NOTIFICATION BANNER & TAB SWITCHING
    ========================================================= */
 let toastTimer = null;
-function triggerPdaNotification(sender, text, isEmission = false, playChirp = true) {
+function triggerPdaNotification(sender, text, isEmission = false, playChirp = true, forceNative = false) {
   const toast = document.getElementById('pda-toast');
   const triPath = document.getElementById('toast-tri-path');
   const triStem = document.getElementById('toast-tri-stem');
@@ -723,7 +784,7 @@ function triggerPdaNotification(sender, text, isEmission = false, playChirp = tr
   }
   if (playChirp) AudioEngine.playPdaChirp();
 
-  if (document.hidden || isEmission) {
+  if (document.hidden || isEmission || forceNative) {
     sendNativePdaAlert(headline, text);
   }
 
@@ -742,11 +803,11 @@ document.querySelectorAll('nav button').forEach(btn => {
 });
 
 /* =========================================================
-   6. TACTICAL MAP, HIGH-PRECISION GPS & ROUTING
+   6. TACTICAL MAP (KEYLESS OPENSTREETMAP), GPS & ROUTING
    ========================================================= */
 const map = L.map('map', { zoomControl: false }).setView([48.1486, 17.1077], 15);
-L.tileLayer('https://tile.openstreetmap.org/dark_all/{z}/{x}/{y}{r}.png', {
-  subdomains: 'abcd', maxZoom: 20
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19
 }).addTo(map);
 
 const playerIcon = L.divIcon({
@@ -917,18 +978,29 @@ document.getElementById('btn-compass').addEventListener('click', async () => {
 });
 
 /* =========================================================
-   7. LIVE WEATHER, EMISSION PROTOCOL & IDLE ENGINE
+   7. LIVE & UPCOMING WEATHER, EMISSION PROTOCOL & IDLE ENGINE
    ========================================================= */
-function mapWmoToCategory(code, windGusts) {
+function mapWmoToCategory(code, windGusts = 0, tempC = 15) {
   if ([95, 96, 99].includes(code)) return 'emission';
   if (windGusts >= 45) return 'wind';
   if ([45, 48].includes(code)) return 'fog';
-  if ([51, 53, 55, 56, 57].includes(code)) return 'drizzle';
-  if ([61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return 'rain';
-  if ([71, 73, 75, 77, 85, 86].includes(code)) return 'snow';
-  if (code === 0) return 'clear';
+  if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return 'rain';
+  if (tempC <= 0 || [71, 73, 75, 77, 85, 86].includes(code)) return 'freezing';
+  if (tempC >= 30) return 'scorching';
+  if ([0, 1].includes(code)) return 'sunny';
   return 'cloudy';
 }
+
+const UPCOMING_LABELS = {
+  fog: 'FOG INBOUND',
+  cloudy: 'CLOUDY SKIES',
+  sunny: 'SUNNY / CLEAR',
+  scorching: 'SCORCHING HOT',
+  freezing: 'FREEZING TEMPS',
+  rain: 'RAINING',
+  wind: 'HIGH WINDS',
+  emission: 'SEVERE STORM / EMISSION'
+};
 
 function activateEmissionMode(msgObj) {
   state.emissionActive = true;
@@ -948,6 +1020,7 @@ const IdleEngine = (() => {
   let enabled = true;
   let wakeLock = null;
   let lastNotifiedCategory = null;
+  let lastUpcomingCategory = null;
   let lastCheckTime = 0;
 
   async function toggleIdleMode() {
@@ -971,7 +1044,7 @@ const IdleEngine = (() => {
     lastCheckTime = now;
 
     try {
-      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,apparent_temperature,weather_code,wind_gusts_10m,surface_pressure,is_day`;
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,apparent_temperature,weather_code,wind_gusts_10m,surface_pressure,is_day&hourly=temperature_2m,weather_code&forecast_days=1&timezone=auto`;
       const data = await (await fetch(url)).json();
       const cur = data.current;
 
@@ -980,12 +1053,33 @@ const IdleEngine = (() => {
       document.getElementById('w-wind').textContent = `${cur.wind_gusts_10m} km/h`;
       document.getElementById('w-press').textContent = `${Math.round(cur.surface_pressure)} hPa`;
 
-      const category = mapWmoToCategory(cur.weather_code, cur.wind_gusts_10m);
-      const pool = ZONE_MESSAGES[category];
+      const category = mapWmoToCategory(cur.weather_code, cur.wind_gusts_10m, cur.temperature_2m);
+      const pool = ZONE_MESSAGES[category] || ZONE_MESSAGES.cloudy;
       const msg = { ...pool[Math.floor(Math.random() * pool.length)] };
       if (cur.is_day === 0 && category !== 'emission') {
         msg.text += " [Night cycle active—keep headlamps low.]";
       }
+
+      // Upcoming +2h forecast & notification
+      if (data.hourly && Array.isArray(data.hourly.weather_code)) {
+        const nextIdx = Math.min(new Date().getHours() + 2, data.hourly.weather_code.length - 1);
+        const upCode = data.hourly.weather_code[nextIdx];
+        const upTemp = data.hourly.temperature_2m[nextIdx];
+        const upCat = mapWmoToCategory(upCode, 0, upTemp);
+        const upLabel = `${UPCOMING_LABELS[upCat] || upCat.toUpperCase()} (${Math.round(upTemp)}°C)`;
+
+        const upEl = document.getElementById('w-upcoming');
+        if (upEl) upEl.textContent = upLabel;
+
+        if (upCat !== lastUpcomingCategory) {
+          lastUpcomingCategory = upCat;
+          const upPool = ZONE_MESSAGES[upCat] || ZONE_MESSAGES.cloudy;
+          const upMsg = upPool[Math.floor(Math.random() * upPool.length)].text;
+          triggerPdaNotification(`FORECAST // ${upLabel}`, upMsg, upCat === 'emission', true, true);
+        }
+      }
+
+      rotateStalkerQuote();
 
       if (category === 'emission') {
         activateEmissionMode(msg);
@@ -1056,42 +1150,67 @@ document.getElementById('btn-reset-sound').addEventListener('click', () => {
   AudioEngine.playPdaChirp();
 });
 
+/* =========================================================
+   7B. CAPACITOR NATIVE + WEB GEOLOCATION WATCHER
+   ========================================================= */
 let firstGpsFix = true;
-if ('geolocation' in navigator) {
-  navigator.geolocation.watchPosition(
-    (pos) => {
-      const { latitude, longitude, accuracy, speed, heading } = pos.coords;
-      state.lat = latitude;
-      state.lng = longitude;
-      state.accuracy = Math.round(accuracy);
-      state.speed = speed ? (speed * 3.6).toFixed(1) : '0.0';
-      if (heading !== null && !isNaN(heading)) {
-        state.heading = Math.round(heading);
-        const cone = document.getElementById('player-cone');
-        if (cone) cone.style.transform = `rotate(${state.heading}deg)`;
-      }
+function handleGpsUpdate(coords) {
+  const { latitude, longitude, accuracy, speed, heading } = coords;
+  state.lat = latitude;
+  state.lng = longitude;
+  state.accuracy = accuracy ? Math.round(accuracy) : 0;
+  state.speed = speed ? (speed * 3.6).toFixed(1) : '0.0';
+  if (heading !== null && heading !== undefined && !isNaN(heading)) {
+    state.heading = Math.round(heading);
+    const cone = document.getElementById('player-cone');
+    if (cone) cone.style.transform = `rotate(${state.heading}deg)`;
+  }
 
-      playerMarker.setLatLng([latitude, longitude]);
-      state.trailCoords.push([latitude, longitude]);
-      if (state.trailCoords.length > 400) state.trailCoords.shift();
-      breadcrumbLine.setLatLngs(state.trailCoords);
+  playerMarker.setLatLng([latitude, longitude]);
+  state.trailCoords.push([latitude, longitude]);
+  if (state.trailCoords.length > 400) state.trailCoords.shift();
+  breadcrumbLine.setLatLngs(state.trailCoords);
 
-      if (state.followGps) map.setView([latitude, longitude], firstGpsFix ? 17 : map.getZoom());
+  if (state.followGps) map.setView([latitude, longitude], firstGpsFix ? 17 : map.getZoom());
 
-      document.getElementById('hdr-acc').textContent = `±${state.accuracy}m`;
-      document.getElementById('hud-coords').textContent = `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
-      document.getElementById('hud-motion').textContent = `${state.speed} km/h · ${state.heading}°`;
+  document.getElementById('hdr-acc').textContent = `±${state.accuracy}m`;
+  document.getElementById('hud-coords').textContent = `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+  document.getElementById('hud-motion').textContent = `${state.speed} km/h · ${state.heading}°`;
 
-      updateNavigationHud();
-      IdleEngine.smartWeatherCheck(latitude, longitude, firstGpsFix);
-      firstGpsFix = false;
-    },
-    () => {
-      document.getElementById('hud-coords').textContent = "GPS SIGNAL BLOCKED";
-    },
-    { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
-  );
+  updateNavigationHud();
+  IdleEngine.smartWeatherCheck(latitude, longitude, firstGpsFix);
+  firstGpsFix = false;
 }
+
+async function initGpsTracking() {
+  const CapGeo = window.Capacitor?.Plugins?.Geolocation;
+  if (CapGeo) {
+    try {
+      await CapGeo.requestPermissions();
+      const pos = await CapGeo.getCurrentPosition({ enableHighAccuracy: true });
+      if (pos?.coords) handleGpsUpdate(pos.coords);
+      CapGeo.watchPosition({ enableHighAccuracy: true }, (p, err) => {
+        if (err) {
+          document.getElementById('hud-coords').textContent = "GPS SIGNAL BLOCKED";
+          return;
+        }
+        if (p?.coords) handleGpsUpdate(p.coords);
+      });
+      return;
+    } catch (e) {}
+  }
+
+  if ('geolocation' in navigator) {
+    navigator.geolocation.watchPosition(
+      (pos) => handleGpsUpdate(pos.coords),
+      () => {
+        document.getElementById('hud-coords').textContent = "GPS SIGNAL BLOCKED";
+      },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
+    );
+  }
+}
+initGpsTracking();
 
 /* =========================================================
    8. PDA RADIO STREAM TUNER (5 SLOTS + TUNE-IN MESSAGE)
