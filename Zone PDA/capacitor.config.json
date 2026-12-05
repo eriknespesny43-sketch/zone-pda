@@ -1,0 +1,11 @@
+{
+  "appId": "com.stalker.zonepda",
+  "appName": "ZONE PDA",
+  "webDir": "www",
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_pda",
+      "iconColor": "#f57c20"
+    }
+  }
+}
