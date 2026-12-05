@@ -745,7 +745,7 @@ document.querySelectorAll('nav button').forEach(btn => {
    6. TACTICAL MAP, HIGH-PRECISION GPS & ROUTING
    ========================================================= */
 const map = L.map('map', { zoomControl: false }).setView([48.1486, 17.1077], 15);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+L.tileLayer('https://tile.openstreetmap.org/dark_all/{z}/{x}/{y}{r}.png', {
   subdomains: 'abcd', maxZoom: 20
 }).addTo(map);
 
